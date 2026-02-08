@@ -2,33 +2,70 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>WTR Pro - GitHub Edition</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>WTR PRO v19 - CLOUD</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
-        :root { --bg: #020617; --card: #1e293b; --blue: #3b82f6; --green: #22c55e; }
-        body { margin: 0; display: flex; height: 100vh; background: var(--bg); color: white; font-family: system-ui; }
-        #sidebar { width: 350px; background: var(--card); padding: 20px; border-right: 1px solid #334155; }
-        #map { flex: 1; }
-        .status-pill { padding: 10px; border-radius: 6px; background: #0f172a; border: 1px solid var(--blue); text-align: center; margin-bottom: 20px; }
-        input { width: 100%; padding: 10px; margin: 10px 0; background: var(--bg); border: 1px solid #334155; color: white; border-radius: 4px; box-sizing: border-box; }
-        button { width: 100%; padding: 12px; background: var(--blue); border: none; color: white; font-weight: bold; cursor: pointer; border-radius: 4px; }
-        #results { margin-top: 20px; font-size: 0.85rem; }
+        :root { --primary: #0f172a; --blue: #3b82f6; --red: #ef4444; --green: #22c55e; --accent: #f59e0b; --bg: #020617; --card: #1e293b; --text: #f1f5f9; --border: #334155; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; height: 100vh; background: var(--bg); color: var(--text); overflow: hidden; }
+        
+        /* The Pro Sidebar */
+        .sidebar { width: 400px; background: var(--card); display: flex; flex-direction: column; border-right: 1px solid var(--border); z-index: 1000; box-shadow: 5px 0 15px rgba(0,0,0,0.5); }
+        header { background: var(--primary); color: white; padding: 1.2rem; border-bottom: 3px solid var(--blue); text-align: center; }
+        .sidebar-content { padding: 20px; overflow-y: auto; flex: 1; scrollbar-width: thin; }
+
+        /* Status & Inputs */
+        .status-box { background: rgba(34, 197, 94, 0.1); border: 1px solid var(--green); padding: 12px; border-radius: 8px; margin-bottom: 20px; text-align: center; font-weight: bold; font-size: 0.9rem; }
+        .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 15px; }
+        label { display: block; font-size: 0.65rem; font-weight: 700; color: var(--accent); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 1px; }
+        input { width: 100%; padding: 12px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-size: 14px; box-sizing: border-box; transition: border 0.3s; }
+        input:focus { border-color: var(--blue); outline: none; }
+
+        /* Pro Buttons */
+        .btn-main { padding: 16px; background: var(--blue); color: white; border: none; border-radius: 8px; font-weight: 800; cursor: pointer; width: 100%; text-transform: uppercase; letter-spacing: 1px; box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
+        .btn-main:hover { background: #2563eb; transform: translateY(-1px); }
+
+        /* Results List */
+        #resultsList { margin-top: 20px; }
+        .result-card { background: var(--bg); border: 1px solid var(--border); border-left: 5px solid var(--green); padding: 15px; margin-bottom: 10px; border-radius: 8px; font-size: 0.85rem; animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+        
+        #map { flex: 1; height: 100%; z-index: 1; }
     </style>
 </head>
 <body>
 
-    <div id="sidebar">
-        <h2>WTR CLOUD v18</h2>
-        <div class="status-pill" id="status">⏳ CONNECTING TO DATA...</div>
-        
-        <label>Postcode</label>
-        <input type="text" id="postcode" placeholder="E1 6AN">
-        
-        <label>Frequency (MHz)</label>
-        <input type="text" id="freq" placeholder="450.5">
+    <div class="sidebar">
+        <header><h1 style="margin:0; font-size: 1.2rem; letter-spacing: 2px;">WTR MASTER PRO v19</h1></header>
+        <div class="sidebar-content">
+            <div class="status-box" id="dbStatus">⏳ LOADING CLOUD DATABASE...</div>
 
-        <button onclick="run()">SEARCH DATABASE</button>
-        <div id="results"></div>
+            <div class="input-grid">
+                <div>
+                    <label>Postcode</label>
+                    <input type="text" id="postcode" placeholder="E1 6AN" value="E1 6AN">
+                </div>
+                <div>
+                    <label>Radius (Miles)</label>
+                    <input type="number" id="radius" value="5">
+                </div>
+            </div>
+
+            <div class="input-grid">
+                <div>
+                    <label>Freq MHz</label>
+                    <input type="text" id="searchFreq" placeholder="450.5">
+                </div>
+                <div>
+                    <label>Year Filter</label>
+                    <input type="text" id="dateSearch" placeholder="2024">
+                </div>
+            </div>
+
+            <button class="btn-main" onclick="runAnalysis()">⚡ RUN CLOUD ANALYSIS</button>
+            
+            <div id="resultsList"></div>
+        </div>
     </div>
 
     <div id="map"></div>
@@ -36,59 +73,101 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
     <script>
-        let db = null;
-        const map = L.map('map').setView([52.5, -1.5], 7);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+        let cachedData = null;
+        const map = L.map('map', {zoomControl: false}).setView([52.5, -1.5], 7);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png').addTo(map);
         let markers = L.layerGroup().addTo(map);
 
-        // This looks for WTR.csv in the SAME folder on GitHub
-        async function loadData() {
-            const status = document.getElementById('status');
+        // Auto-load data from the GitHub CSV sitting in the same folder
+        async function loadCloudData() {
+            const status = document.getElementById('dbStatus');
             try {
-                // No proxy, no CORS, just a direct relative path
-                const response = await fetch('WTR.csv'); 
+                const response = await fetch('WTR.csv');
                 const text = await response.text();
                 
                 Papa.parse(text, {
                     header: true,
                     skipEmptyLines: true,
-                    complete: (r) => {
-                        db = r.data;
-                        status.innerText = `✅ ONLINE: ${db.length.toLocaleString()} ROWS`;
-                        status.style.borderColor = "#22c55e";
+                    complete: (results) => {
+                        cachedData = results.data;
+                        status.innerText = `✅ ONLINE: ${cachedData.length.toLocaleString()} RECORDS`;
+                        status.style.color = "#22c55e";
                     }
                 });
             } catch (e) {
-                status.innerText = "❌ FAILED TO LOAD CSV";
+                status.innerText = "❌ CLOUD CONNECTION ERROR";
+                status.style.color = "#ef4444";
             }
         }
 
-        async function run() {
-            if(!db) return;
+        async function runAnalysis() {
+            if(!cachedData) return alert("Database is still loading...");
+            
             const pc = document.getElementById('postcode').value;
             const res = await fetch(`https://api.postcodes.io/postcodes/${pc}`).then(r => r.json());
-            if(!res.result) return alert("Bad Postcode");
-
+            if(!res.result) return alert("Invalid Postcode");
+            
             const home = [res.result.latitude, res.result.longitude];
             markers.clearLayers();
-            const searchFreq = document.getElementById('freq').value.replace('.', '');
+            const list = document.getElementById('resultsList');
+            list.innerHTML = "";
             
-            db.forEach(row => {
+            // Marker for Home
+            L.marker(home, {icon: L.divIcon({html:'🏠', className:'home-icon', iconSize:[30,30]})}).addTo(markers);
+
+            const rad = parseFloat(document.getElementById('radius').value);
+            const searchFreq = document.getElementById('searchFreq').value.replace('.', '');
+            const yearFilter = document.getElementById('dateSearch').value;
+
+            cachedData.forEach(row => {
+                // Filters
                 const f = String(row['Frequency (Hz)'] || '');
                 if(searchFreq && !f.includes(searchFreq)) return;
+                
+                const expiry = String(row['Licence Expiry Date'] || '');
+                if(yearFilter && !expiry.includes(yearFilter)) return;
+
                 const lat = parseFloat(row['Latitude(Deg)']), lon = parseFloat(row['Longitude(Deg)']);
                 if(isNaN(lat)) return;
 
-                // Approx 10 miles
-                const d = Math.sqrt(Math.pow(lat-home[0],2) + Math.pow(lon-home[1],2)) * 69;
-                if(d <= 10) {
-                    L.marker([lat, lon]).addTo(markers);
+                const d = getDist(lat, lon, home[0], home[1]);
+
+                if(d <= rad) {
+                    const fMHz = (parseFloat(f)/1e6).toFixed(4);
+                    // Add Map Marker
+                    L.marker([lat, lon], { 
+                        icon: L.icon({ 
+                            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png', 
+                            iconSize: [20, 32] 
+                        }) 
+                    }).addTo(markers).bindPopup(`<b>${row['Licencee Company']}</b><br>${fMHz} MHz`);
+
+                    // Add Sidebar Card
+                    const card = document.createElement('div');
+                    card.className = 'result-card';
+                    card.innerHTML = `
+                        <div style="color:var(--accent); font-weight:800; margin-bottom:5px;">${row['Licencee Company']}</div>
+                        <div style="display:flex; justify-content:space-between;">
+                            <span>📡 ${fMHz} MHz</span>
+                            <span style="color:var(--green)">📍 ${d.toFixed(2)} mi</span>
+                        </div>
+                        <div style="font-size:0.7rem; color:#94a3b8; margin-top:5px;">Exp: ${expiry}</div>
+                    `;
+                    list.appendChild(card);
                 }
             });
-            map.setView(home, 11);
+            map.setView(home, 12);
         }
 
-        loadData(); // Run on startup
+        function getDist(lat1, lon1, lat2, lon2) {
+            const R = 3958.8; // Miles
+            const dLat = (lat2-lat1)*Math.PI/180;
+            const dLon = (lon2-lon1)*Math.PI/180;
+            const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+
+        loadCloudData();
     </script>
 </body>
 </html>

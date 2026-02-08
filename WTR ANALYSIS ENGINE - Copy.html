@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>WTR Pro - GitHub Edition</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root { --bg: #020617; --card: #1e293b; --blue: #3b82f6; --green: #22c55e; }
+        body { margin: 0; display: flex; height: 100vh; background: var(--bg); color: white; font-family: system-ui; }
+        #sidebar { width: 350px; background: var(--card); padding: 20px; border-right: 1px solid #334155; }
+        #map { flex: 1; }
+        .status-pill { padding: 10px; border-radius: 6px; background: #0f172a; border: 1px solid var(--blue); text-align: center; margin-bottom: 20px; }
+        input { width: 100%; padding: 10px; margin: 10px 0; background: var(--bg); border: 1px solid #334155; color: white; border-radius: 4px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background: var(--blue); border: none; color: white; font-weight: bold; cursor: pointer; border-radius: 4px; }
+        #results { margin-top: 20px; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <h2>WTR CLOUD v18</h2>
+        <div class="status-pill" id="status">⏳ CONNECTING TO DATA...</div>
+        
+        <label>Postcode</label>
+        <input type="text" id="postcode" placeholder="E1 6AN">
+        
+        <label>Frequency (MHz)</label>
+        <input type="text" id="freq" placeholder="450.5">
+
+        <button onclick="run()">SEARCH DATABASE</button>
+        <div id="results"></div>
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script>
+        let db = null;
+        const map = L.map('map').setView([52.5, -1.5], 7);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+        let markers = L.layerGroup().addTo(map);
+
+        // This looks for WTR.csv in the SAME folder on GitHub
+        async function loadData() {
+            const status = document.getElementById('status');
+            try {
+                // No proxy, no CORS, just a direct relative path
+                const response = await fetch('WTR.csv'); 
+                const text = await response.text();
+                
+                Papa.parse(text, {
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: (r) => {
+                        db = r.data;
+                        status.innerText = `✅ ONLINE: ${db.length.toLocaleString()} ROWS`;
+                        status.style.borderColor = "#22c55e";
+                    }
+                });
+            } catch (e) {
+                status.innerText = "❌ FAILED TO LOAD CSV";
+            }
+        }
+
+        async function run() {
+            if(!db) return;
+            const pc = document.getElementById('postcode').value;
+            const res = await fetch(`https://api.postcodes.io/postcodes/${pc}`).then(r => r.json());
+            if(!res.result) return alert("Bad Postcode");
+
+            const home = [res.result.latitude, res.result.longitude];
+            markers.clearLayers();
+            const searchFreq = document.getElementById('freq').value.replace('.', '');
+            
+            db.forEach(row => {
+                const f = String(row['Frequency (Hz)'] || '');
+                if(searchFreq && !f.includes(searchFreq)) return;
+                const lat = parseFloat(row['Latitude(Deg)']), lon = parseFloat(row['Longitude(Deg)']);
+                if(isNaN(lat)) return;
+
+                // Approx 10 miles
+                const d = Math.sqrt(Math.pow(lat-home[0],2) + Math.pow(lon-home[1],2)) * 69;
+                if(d <= 10) {
+                    L.marker([lat, lon]).addTo(markers);
+                }
+            });
+            map.setView(home, 11);
+        }
+
+        loadData(); // Run on startup
+    </script>
+</body>
+</html>
